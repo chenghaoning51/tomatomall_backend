@@ -10,6 +10,7 @@ import com.example.tomatomall.vo.shopping.*;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -46,6 +47,7 @@ public class CartServiceImpl implements CartService {
     private StoreRepository storeRepository;
 
     @Override
+    @Transactional
     public CartItemVO addProductToCart(CartItemVO cartItemVO, Integer userId) {
         Integer productId = Integer.valueOf(cartItemVO.getProductId());
 
@@ -66,7 +68,9 @@ public class CartServiceImpl implements CartService {
         }
 
         Stockpile stockpile = stockpileOpt.get();
-        if (stockpile.getAmount() < cartItemVO.getQuantity()) {
+        // 可用库存 = 总库存 - 冻结库存
+        int available = stockpile.getAmount() - stockpile.getFrozen();
+        if (available < cartItemVO.getQuantity()) {
             throw TomatoMallException.cartItemQuantityOutOfStock();
         }
 
@@ -76,7 +80,8 @@ public class CartServiceImpl implements CartService {
         if (existingOpt.isPresent()) {
             Cart existing = existingOpt.get();
             int newQty = existing.getQuantity() + cartItemVO.getQuantity();
-            if (stockpile.getAmount() < cartItemVO.getQuantity()) {
+            // 检查合并后数量是否超过可用库存
+            if (newQty > available) {
                 throw TomatoMallException.cartItemQuantityOutOfStock();
             }
             existing.setQuantity(newQty);
@@ -110,6 +115,7 @@ public class CartServiceImpl implements CartService {
     }
 
     @Override
+    @Transactional
     public String updateCartItemQuantity(String cartItemId, UpdateQuantityVO updateQuantityVO, Integer userId) {
         Optional<Cart> cart = cartRepository.findByCartItemId(Integer.valueOf(cartItemId));
         if (!cart.isPresent())
@@ -133,7 +139,8 @@ public class CartServiceImpl implements CartService {
         }
 
         Stockpile stockpile = stockpileOpt.get();
-        if (stockpile.getAmount() < updateQuantityVO.getQuantity()) {
+        2025-12-29 00:56:49.187  WARN 18900 --- [nio-8080-exec-5] o.s.w.s.s.t.h.DefaultSockJsService       : Origin header value 'http://localhost:5175' not allowed.        int available = stockpile.getAmount() - stockpile.getFrozen();
+        if (available < updateQuantityVO.getQuantity()) {
             throw TomatoMallException.cartItemQuantityOutOfStock();
         }
 
