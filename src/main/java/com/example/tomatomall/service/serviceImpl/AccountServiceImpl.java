@@ -13,6 +13,7 @@ import com.example.tomatomall.util.TokenUtil;
 import com.example.tomatomall.vo.accounts.AccountVO;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -36,6 +37,10 @@ public class AccountServiceImpl implements AccountService {
 
     @Autowired
     MemberPointsRepository memberPointsRepository;
+
+    @Autowired
+    private SimpMessagingTemplate simpMessagingTemplate;
+
     @Autowired
     private com.example.tomatomall.repository.SchoolVerificationRepository schoolVerificationRepository;
     @Autowired
@@ -91,8 +96,16 @@ public class AccountServiceImpl implements AccountService {
         if (account.isPresent()) {
             // 使用 passwordEncoder 比较原始密码和数据库中加密后的密码
            if(passwordEncoder.matches(accountVO.getPassword(), account.get().getPassword())) {
+               // 检查是否有其他活跃会话（单点登录检测）
+               boolean hasActiveSession = tokenUtil.hasActiveToken(account.get().getId());
+
                // 单点登录：使该用户之前的所有token失效
                tokenUtil.invalidateUserTokens(account.get().getId());
+
+               // 如果有其他活跃会话，发送单点登录通知
+               if (hasActiveSession) {
+                   sendSingleLoginNotification(account.get().getId());
+               }
 
                // 生成新的token
                return tokenUtil.generateToken(account.get());
@@ -190,5 +203,42 @@ public class AccountServiceImpl implements AccountService {
         accountRepository.save(account);
 
         return account.toVO();
+    }
+
+    /**
+     * 发送单点登录通知给旧客户端
+     */
+    private void sendSingleLoginNotification(Integer userId) {
+        try {
+            // 创建通知消息
+            java.util.Map<String, Object> notification = new java.util.HashMap<>();
+            notification.put("type", "FORCE_LOGOUT");
+            notification.put("message", "您的账号在其他设备上登录，您已被迫下线");
+            notification.put("timestamp", System.currentTimeMillis());
+            notification.put("reason", "single_login");
+
+            // 通过WebSocket发送通知到指定用户
+            simpMessagingTemplate.convertAndSendToUser(
+                userId.toString(),
+                "/queue/notifications",
+                notification
+            );
+
+            System.out.println("Sent single login notification to user: " + userId + " at " + new java.util.Date());
+
+            // 同时尝试发送广播通知（作为备用方案）
+            try {
+                simpMessagingTemplate.convertAndSend(
+                    "/topic/single-login/" + userId,
+                    notification
+                );
+            } catch (Exception broadcastError) {
+                System.out.println("Broadcast notification also sent for user: " + userId);
+            }
+
+        } catch (Exception e) {
+            System.err.println("Failed to send single login notification to user " + userId + ": " + e.getMessage());
+            e.printStackTrace();
+        }
     }
 }
