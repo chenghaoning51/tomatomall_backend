@@ -90,19 +90,27 @@ public class AccountServiceImpl implements AccountService {
         Optional<Account> account = accountRepository.findByUsername(accountVO.getUsername());
         if (account.isPresent()) {
             // 使用 passwordEncoder 比较原始密码和数据库中加密后的密码
-           if(passwordEncoder.matches(accountVO.getPassword(), account.get().getPassword()))
-               return tokenUtil.getToken(account.get());
-           else
-               throw  TomatoMallException.passwordError();
+           if(passwordEncoder.matches(accountVO.getPassword(), account.get().getPassword())) {
+               // 单点登录：使该用户之前的所有token失效
+               tokenUtil.invalidateUserTokens(account.get().getId());
+
+               // 生成新的token
+               return tokenUtil.generateToken(account.get());
+           } else {
+               throw TomatoMallException.passwordError();
+           }
         }
-        else
+        else {
             throw TomatoMallException.usernameNotFind();
+        }
     }
 
     @Override
     public AccountVO getUser(String username)
     {
+        System.out.println(username);
         Optional<Account> account = accountRepository.findByUsername(username);
+        System.out.println(account);
         if(account.isPresent())
             return account.get().toVO();
         else

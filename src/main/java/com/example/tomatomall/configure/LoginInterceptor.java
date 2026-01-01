@@ -45,6 +45,10 @@ public class LoginInterceptor implements HandlerInterceptor
         if (token != null && tokenUtil.verifyToken(token))
         {
             Account account = tokenUtil.getAccount(token);
+
+            // 刷新token过期时间（用户活跃时延长会话）
+            tokenUtil.refreshToken(token);
+
             // 保持原有的 request/session 属性设置，兼容老代码
             request.getSession().setAttribute("currentUser", account);
             request.setAttribute("currentUser", account);
