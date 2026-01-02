@@ -14,6 +14,8 @@ import com.example.tomatomall.vo.accounts.AccountVO;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.messaging.simp.user.SimpUser;
+import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -40,6 +42,9 @@ public class AccountServiceImpl implements AccountService {
 
     @Autowired
     private SimpMessagingTemplate simpMessagingTemplate;
+
+    @Autowired
+    private SimpUserRegistry simpUserRegistry;
 
     @Autowired
     private com.example.tomatomall.repository.SchoolVerificationRepository schoolVerificationRepository;
@@ -102,13 +107,26 @@ public class AccountServiceImpl implements AccountService {
                // 单点登录：使该用户之前的所有token失效
                tokenUtil.invalidateUserTokens(account.get().getId());
 
-               // 如果有其他活跃会话，发送单点登录通知
+               // 生成新的token（在清理旧token之后，确保新token不会被清理）
+               String newToken = tokenUtil.generateToken(account.get());
+
+               // 如果有其他活跃会话，延迟发送单点登录通知
+               // 给当前用户的WebSocket连接建立一点时间，避免自己收到通知
                if (hasActiveSession) {
-                   sendSingleLoginNotification(account.get().getId());
+                   // 延迟500ms发送通知，让当前用户的连接建立完成
+                   final Integer userId = account.get().getId();
+                   new Thread(() -> {
+                       try {
+                           Thread.sleep(500);
+                           sendSingleLoginNotification(userId);
+                       } catch (InterruptedException e) {
+                           Thread.currentThread().interrupt();
+                           System.err.println("Interrupted while sending single login notification for user: " + userId);
+                       }
+                   }).start();
                }
 
-               // 生成新的token
-               return tokenUtil.generateToken(account.get());
+               return newToken;
            } else {
                throw TomatoMallException.passwordError();
            }
@@ -216,24 +234,33 @@ public class AccountServiceImpl implements AccountService {
             notification.put("message", "您的账号在其他设备上登录，您已被迫下线");
             notification.put("timestamp", System.currentTimeMillis());
             notification.put("reason", "single_login");
+            notification.put("targetUserId", userId); // 添加目标用户ID，方便客户端判断
 
-            // 通过WebSocket发送通知到指定用户
-            simpMessagingTemplate.convertAndSendToUser(
-                userId.toString(),
-                "/queue/notifications",
-                notification
-            );
+            // 检查用户是否有活跃的WebSocket会话
+            SimpUser simpUser = simpUserRegistry.getUser(userId.toString());
+            if (simpUser != null && !simpUser.getSessions().isEmpty()) {
+                System.out.println("Found " + simpUser.getSessions().size() + " active WebSocket sessions for user: " + userId);
 
-            System.out.println("Sent single login notification to user: " + userId + " at " + new java.util.Date());
+                // 通过WebSocket发送通知到指定用户的所有活跃会话
+                simpMessagingTemplate.convertAndSendToUser(
+                    userId.toString(),
+                    "/queue/notifications",
+                    notification
+                );
+                System.out.println("Sent single login notification to user: " + userId + " at " + new java.util.Date());
+            } else {
+                System.out.println("No active WebSocket sessions found for user: " + userId + ", skipping notification");
+            }
 
-            // 同时尝试发送广播通知（作为备用方案）
+            // 同时尝试发送广播通知（作为备用方案，确保能送达）
             try {
                 simpMessagingTemplate.convertAndSend(
                     "/topic/single-login/" + userId,
                     notification
                 );
-            } catch (Exception broadcastError) {
                 System.out.println("Broadcast notification also sent for user: " + userId);
+            } catch (Exception broadcastError) {
+                System.out.println("Broadcast notification failed for user: " + userId + ": " + broadcastError.getMessage());
             }
 
         } catch (Exception e) {
