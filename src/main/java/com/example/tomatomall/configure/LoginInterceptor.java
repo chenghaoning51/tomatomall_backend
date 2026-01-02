@@ -129,6 +129,26 @@ public class LoginInterceptor implements HandlerInterceptor
             return true;
         }
 
+        // 分页获取活跃论坛：GET /api/forums/active/page
+        if ("GET".equalsIgnoreCase(method) && path.startsWith("/api/forums/active/page")) {
+            return true;
+        }
+
+        // 分页获取全部论坛：GET /api/forums/page
+        if ("GET".equalsIgnoreCase(method) && path.startsWith("/api/forums/page")) {
+            return true;
+        }
+
+        // 搜索论坛：GET /api/forums/search
+        if ("GET".equalsIgnoreCase(method) && path.startsWith("/api/forums/search")) {
+            return true;
+        }
+
+        // 检查书籍是否存在论坛：GET /api/forums/book/{bookId}/exists
+        if ("GET".equalsIgnoreCase(method) && path.matches("/api/forums/book/\\d+/exists")) {
+            return true;
+        }
+
         // 广告列表接口：GET /api/advertisements
         if ("GET".equalsIgnoreCase(method) && "/api/advertisements".equals(path)) {
             return true;
