@@ -158,10 +158,23 @@ public class HotProductServiceImpl implements HotProductService {
 
         // 检查是否已初始化
         if (!redisTemplate.opsForHash().hasKey(statsKey, "initialized")) {
+            // 从数据库获取商品的实际数据
+            Optional<Product> productOpt = productRepository.findById(productId);
+
             Map<String, Object> initialStats = new HashMap<>();
-            initialStats.put("sales", 0);
-            initialStats.put("clicks", 0);
-            initialStats.put("rate", 0.0f);
+            if (productOpt.isPresent()) {
+                Product product = productOpt.get();
+                // 使用数据库中的实际销量数据
+                initialStats.put("sales", product.getSalesCount() != null ? product.getSalesCount() : 0);
+                // 使用数据库中的实际评分数据
+                initialStats.put("rate", product.getRate() != null ? product.getRate() : 0.0f);
+            } else {
+                // 如果找不到商品，使用默认值
+                initialStats.put("sales", 0);
+                initialStats.put("rate", 0.0f);
+            }
+
+            initialStats.put("clicks", 0); // 点击量只能从0开始累积
             initialStats.put("initialized", true);
 
             redisTemplate.opsForHash().putAll(statsKey, initialStats);
