@@ -67,3 +67,4 @@ public class ApiStatisticsVO {
         this.successRate = totalCalls > 0 ? (double) successCalls / totalCalls * 100 : 0.0;
     }
 }
+

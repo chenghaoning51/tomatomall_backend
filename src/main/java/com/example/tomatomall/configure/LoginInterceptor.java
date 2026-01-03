@@ -109,6 +109,11 @@ public class LoginInterceptor implements HandlerInterceptor
             return true;
         }
 
+        // 热门推荐接口：GET /api/products/hot-recommend（允许游客访问）
+        if ("GET".equalsIgnoreCase(method) && "/api/products/hot-recommend".equals(path)) {
+            return true;
+        }
+
         // 支付宝回调/回跳：路径大小写、前缀不敏感（/api 可有可无）
         if (lowerPath.contains("/orders/notify") || lowerPath.contains("/orders/returnurl")) {
             return true;

@@ -43,3 +43,4 @@ public class ApiRankingVO {
         this.date = date;
     }
 }
+
